@@ -7,7 +7,7 @@ from tests.api.conftest import ACME_ADMIN, GLOBEX_ADMIN, start_and_wait
 
 def test_completed_scan_row_counts_match_api(api, db_path):
     scan = start_and_wait(api, GLOBEX_ADMIN)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=30)
     try:
         db_count = conn.execute(
             "SELECT COUNT(*) FROM findings WHERE scan_id = ?", (scan["id"],)
@@ -30,7 +30,7 @@ def test_delete_scan_cascades_findings(api, db_path):
     scan = start_and_wait(api, ACME_ADMIN, {"account_ids": ["998877665544"]})
     deleted = api.delete(f"/api/scans/{scan['id']}", headers=ACME_ADMIN)
     assert deleted.status_code == 204
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=30)
     try:
         scans = conn.execute(
             "SELECT COUNT(*) FROM scans WHERE id = ?", (scan["id"],)

@@ -34,7 +34,7 @@ def test_upload_rejects_invalid_json_and_bad_signature(api):
         headers=ACME_ADMIN,
         json={"filename": "ok.json", "content_type": "application/json"},
     )
-    assert presign.status_code == 201
+    assert presign.status_code == 201, presign.text
     upload_id = presign.json()["upload_id"]
     bad_json = api.put(
         presign.json()["upload_url"], headers=ACME_ADMIN, content=b"not-json"

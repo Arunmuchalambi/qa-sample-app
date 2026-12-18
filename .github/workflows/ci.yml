@@ -39,9 +39,10 @@ jobs:
 
       - name: Start SUT
         run: |
-          mkdir -p .qa-data
-          chmod 777 .qa-data
+          mkdir -p .qa-data/uploads
+          chmod -R 777 .qa-data
           docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml up -d --build --wait
+          docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml exec -T -u root api chmod -R 777 /var/lib/minigauntlet
 
       - name: Scanner unit tests
         run: |
@@ -69,6 +70,10 @@ jobs:
             tests/e2e/playwright-report
             tests/e2e/test-results
           if-no-files-found: ignore
+
+      - name: API logs
+        if: failure()
+        run: docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml logs api --no-color
 
       - name: Stop SUT
         if: always()
