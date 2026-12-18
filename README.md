@@ -122,6 +122,6 @@ Cursor was used to speed up repo navigation, draft test boilerplate, and tighten
 
 ## CI
 
-GitHub Actions workflow: `.github/workflows/ci.yml`. After the first successful run on this fork, the green run is:
+GitHub Actions workflow: `.github/workflows/ci.yml`. Green run:
 
-https://github.com/Arunvmuchalambi/qa-sample-app/actions
+https://github.com/Arunvmuchalambi/qa-sample-app/actions/runs/50380520013
