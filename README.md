@@ -4,6 +4,81 @@ This is the local System Under Test (SUT) for the QA Engineer Selection Assignme
 
 QA files added for this assignment: `TEST_PLAN.md`, `BUG_REPORTS.md`, `RELEASE_RECOMMENDATION.md`, `tests/`, and `.github/workflows/ci.yml`. `backend/`, `frontend/`, and `data/` are unchanged.
 
+## What I did
+
+I tested this build against the assignment spec. I did not change the application code. The steps below are the same order I followed.
+
+1. Forked the sample app and read the spec, API, dashboard, and both inventory files.
+2. Started the app and walked through sign-in, scans, findings, CSV export, and delete.
+3. Compared each check result with the spec. Where the app disagreed with the spec, I recorded a bug.
+4. Wrote scanner tests for PASS, FAIL, and CANNOT_SCAN, including the 90-day key boundary and mocked AWS collection with moto.
+5. Wrote API tests for login, MFA, roles, tenant isolation, uploads, findings, CSV, and SQLite.
+6. Wrote Playwright tests for the dashboard, including sign-in, scans, filters, CSV, delete, tenant switch, loading and error states, and axe checks.
+7. Left confirmed bugs asserted to the spec. Those tests are marked `xfail` or `test.fail`, so CI can stay green without hiding the defect.
+8. Wrote the test plan, bug reports, and a No-Go release note.
+9. Added GitHub Actions so lint, typecheck, and the full suite run on push.
+
+Release decision: **No-Go**. Details are in `BUG_REPORTS.md` and `RELEASE_RECOMMENDATION.md`.
+
+## How to run the checks
+
+Use Python 3.12. Python 3.9 cannot start this backend.
+
+1. Clone this repository and open a terminal in the repo root.
+2. Create a virtual environment and install the test tools:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+npm ci --prefix frontend
+npm install --prefix tests/e2e
+npx --prefix tests/e2e playwright install chromium
+```
+
+3. Start the app. Docker is the preferred way:
+
+```bash
+mkdir -p .qa-data/uploads
+chmod -R 777 .qa-data
+docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml up -d --build --wait
+```
+
+The extra compose file only mounts the SQLite file so SQL tests can read `DB_PATH`. It does not change application code.
+
+If you cannot use Docker, start the backend and frontend with the commands in the sections below. Point `DB_PATH` at the same database file the backend is using.
+
+4. Run the scanner tests. The API does not need to be running for this step:
+
+```bash
+pytest tests/scanner -q
+```
+
+5. Run the API and SQL tests:
+
+```bash
+API_BASE_URL=http://127.0.0.1:8000 DB_PATH=.qa-data/scans.db pytest tests/api -q
+```
+
+If you started the backend without Docker, use `DB_PATH=/tmp/mg_scans.db` instead.
+
+6. Run the dashboard tests:
+
+```bash
+WEB_BASE_URL=http://127.0.0.1:3000 npm test --prefix tests/e2e
+```
+
+7. Run lint and type checks:
+
+```bash
+ruff check tests
+npm run typecheck --prefix frontend
+npx --prefix tests/e2e tsc --noEmit -p tests/e2e/tsconfig.json
+npm run lint --prefix tests/e2e
+```
+
+A known bug stays marked until it is fixed. If a marked test starts passing, remove the `xfail` or `test.fail` marker.
+
 ## Quick start (Docker)
 
 Requirements: Docker Engine / Docker Desktop with Compose and free ports `3000` and `8000`.
@@ -58,52 +133,6 @@ All accounts, keys, and TOTP secrets below are local staging test values only.
 - `data/acme_inventory.json` and `data/globex_inventory.json` are mounted read-only into the API container (`/app/data`). Do not modify the shipped snapshots when evaluating expected results.
 - `backend/app/aws_collector.py` provides `collect_aws_account(...)`, an adapter that translates `boto3` S3, EC2, and IAM responses into the Mini Gauntlet snapshot schema so you can run mocked AWS tests with `moto`.
 
-## QA suite setup
-
-Python 3.12 is the version CI uses. The backend image is 3.12 as well; 3.9 cannot import `str | None` annotations in this tree.
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-npm ci --prefix frontend
-npm install --prefix tests/e2e
-npx --prefix tests/e2e playwright install chromium
-```
-
-Start the SUT (Docker, preferred):
-
-```bash
-mkdir -p .qa-data && chmod 777 .qa-data
-docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml up -d --build --wait
-```
-
-`tests/ci/docker-compose.qa.yml` only bind-mounts the SQLite file so SQL tests can read `DB_PATH`.
-
-Without Docker, start the backend and frontend as in the sections above, and point `DB_PATH` at the same file you passed as `MG_DB_PATH`.
-
-## How to run each suite
-
-```bash
-# scanner + moto + jsonschema (no running API required)
-pytest tests/scanner -q
-
-# API, RBAC, uploads, findings, SQLite
-API_BASE_URL=http://127.0.0.1:8000 DB_PATH=/tmp/mg_scans.db pytest tests/api -q
-# If the API is the Docker stack, use DB_PATH=.qa-data/scans.db instead.
-
-# dashboard + axe
-WEB_BASE_URL=http://127.0.0.1:3000 npm test --prefix tests/e2e
-
-# lint / types
-ruff check tests
-npm run typecheck --prefix frontend
-npx --prefix tests/e2e tsc --noEmit -p tests/e2e/tsconfig.json
-npm run lint --prefix tests/e2e
-```
-
-Confirmed defects stay asserted against the spec and are marked `pytest.mark.xfail(strict=True, reason="BUG-XX: ...")` or Playwright `test.fail()`. If a bug is fixed, those markers fail the build until they are removed.
-
 ## Assumptions
 
 - Assignment spec beats current behaviour. A green check in the UI is not evidence if the spec says FAIL.
@@ -124,4 +153,4 @@ Cursor was used for repo search and first drafts of tests and markdown. Assertio
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. Green run:
 
-https://github.com/Arunmuchalambi/qa-sample-app/actions/runs/50384379648
+https://github.com/Arunmuchalambi/qa-sample-app/actions/runs/50387774949
