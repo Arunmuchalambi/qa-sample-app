@@ -124,4 +124,4 @@ Cursor was used to speed up repo navigation, draft test boilerplate, and tighten
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. Green run:
 
-https://github.com/Arunvmuchalambi/qa-sample-app/actions/runs/50380520013
+https://github.com/Arunvmuchalambi/qa-sample-app/actions/runs/50382035719
