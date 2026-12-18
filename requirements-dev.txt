@@ -1,0 +1,8 @@
+-r backend/requirements.txt
+pytest==8.3.4
+httpx==0.28.1
+boto3==1.35.80
+moto[s3,ec2,iam]==5.0.22
+jsonschema==4.23.0
+ruff==0.8.4
+pyotp==2.9.0

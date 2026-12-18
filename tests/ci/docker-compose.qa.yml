@@ -1,0 +1,9 @@
+# Bind-mount the API database so SQL assertions can read DB_PATH from the host.
+# The shipped docker-compose.yml is left unchanged.
+# !override replaces the named volume; otherwise Compose would mount two sources
+# on /var/lib/minigauntlet and the API container would fail to start.
+services:
+  api:
+    volumes: !override
+      - ./data:/app/data:ro
+      - ./.qa-data:/var/lib/minigauntlet

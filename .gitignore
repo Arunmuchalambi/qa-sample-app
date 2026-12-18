@@ -2,9 +2,15 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+.ruff_cache/
 node_modules/
 dist/
 *.db
 *.db-wal
 *.db-shm
 .DS_Store
+.qa-data/
+reports/
+tests/e2e/playwright-report/
+tests/e2e/test-results/
+tests/e2e/node_modules/
