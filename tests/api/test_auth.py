@@ -70,7 +70,6 @@ def test_bad_mfa_code_is_401(api):
 
 
 def test_mfa_rate_limit_returns_429(api):
-    # Use a dedicated login so the 5-fail window is isolated to this user for the minute.
     email = "dan@globex.example"
     login = api.post(
         "/api/auth/login",

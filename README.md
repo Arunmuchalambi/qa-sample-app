@@ -2,7 +2,7 @@
 
 This is the local System Under Test (SUT) for the QA Engineer Selection Assignment. It runs a Python FastAPI service with SQLite persistence and a React + TypeScript dashboard.
 
-QA deliverables live beside the SUT: `TEST_PLAN.md`, `BUG_REPORTS.md`, `RELEASE_RECOMMENDATION.md`, `tests/`, and `.github/workflows/ci.yml`. The application code under `backend/`, `frontend/`, and `data/` was not modified.
+QA files added for this assignment: `TEST_PLAN.md`, `BUG_REPORTS.md`, `RELEASE_RECOMMENDATION.md`, `tests/`, and `.github/workflows/ci.yml`. `backend/`, `frontend/`, and `data/` are unchanged.
 
 ## Quick start (Docker)
 
@@ -78,7 +78,7 @@ mkdir -p .qa-data && chmod 777 .qa-data
 docker compose -f docker-compose.yml -f tests/ci/docker-compose.qa.yml up -d --build --wait
 ```
 
-The extra compose file only bind-mounts SQLite so SQL tests can open `DB_PATH`. It does not change SUT source.
+`tests/ci/docker-compose.qa.yml` only bind-mounts the SQLite file so SQL tests can read `DB_PATH`.
 
 Without Docker, start the backend and frontend as in the sections above, and point `DB_PATH` at the same file you passed as `MG_DB_PATH`.
 
@@ -114,11 +114,11 @@ Confirmed defects stay asserted against the spec and are marked `pytest.mark.xfa
 
 ## Time spent
 
-About 7 hours: 1.5h on the spec and a live walk of rc-2.4.0, 2.5h on scanner/API/SQL tests, 2h on Playwright (including a false-green cache test that was reloading the SPA), 1h on bug write-ups, the release note, and CI. Stretch goals were left out.
+About 7 hours: 1.5h reading the spec and running the RC, 2.5h on scanner/API/SQL tests, 2h on Playwright, 1h on bug reports, the release note, and CI.
 
 ## AI usage
 
-Cursor was used to speed up repo navigation, draft test boilerplate, and tighten markdown. Every assertion was checked against the assignment spec and against live API/UI responses from this RC. I can walk through and edit any test in the follow-up interview.
+Cursor was used for repo search and first drafts of tests and markdown. Assertions were checked against the assignment spec and against live responses from this RC.
 
 ## CI
 

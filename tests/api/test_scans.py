@@ -33,7 +33,6 @@ def test_scan_lifecycle_counts_and_score(api):
     assert scan["status"] == "COMPLETED"
     assert scan["counts"]["CANNOT_SCAN"] == 2
     assert scan["score"] is not None
-    # Score ignores CANNOT_SCAN: round(100 * PASS / (PASS+FAIL), 1)
     passed = scan["counts"]["PASS"]
     failed = scan["counts"]["FAIL"]
     expected = round(100 * passed / (passed + failed) + 1e-9, 1)
@@ -96,5 +95,4 @@ def test_delete_running_scan_is_409_or_completes_then_deletes(api):
         wait_for_scan(api, scan_id, ACME_ADMIN)
         assert api.delete(f"/api/scans/{scan_id}", headers=ACME_ADMIN).status_code == 204
     else:
-        # If the worker finished before DELETE arrived, 204 is acceptable.
         assert deleted.status_code == 204

@@ -23,7 +23,6 @@ test('password plus MFA signs in a viewer', async ({ page }) => {
   await page.getByLabel('Password').fill('AcmeViewer!2026');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByLabel('MFA code')).toBeVisible();
-  // The live TOTP is generated in Node so the browser stays on the real MFA screen.
   const { createHmac } = await import('node:crypto');
   const secret = 'JBSWY3DPEHPK3PXQ';
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

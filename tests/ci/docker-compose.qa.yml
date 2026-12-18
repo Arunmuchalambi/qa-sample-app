@@ -1,7 +1,4 @@
-# Bind-mount the API database so SQL assertions can read DB_PATH from the host.
-# The shipped docker-compose.yml is left unchanged.
-# !override replaces the named volume; otherwise Compose would mount two sources
-# on /var/lib/minigauntlet and the API container would fail to start.
+# Bind-mount SQLite for DB_PATH. !override drops the named volume from docker-compose.yml.
 services:
   api:
     volumes: !override

@@ -79,7 +79,6 @@ test.fail('delete dialog Cancel does not delete the scan', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('heading', { name: 'Delete scan?' })).toHaveCount(0);
   await listReload;
-  // Row count can stay at the page size after a delete, so assert the specific scan id.
   await expect(page.locator(`[data-scan-id="${scanId}"]`)).toHaveCount(1);
 });
 
@@ -104,14 +103,13 @@ test.fail('signing out clears tenant cache before another org signs in', async (
   expect(acmeScanId).toBeTruthy();
   await signOut(page);
 
-  // Stay in the SPA. A full reload would wipe the module cache and hide the bug.
+  // No page.goto after sign-out: a reload clears the in-memory scan cache.
   await page.route('**/api/scans?**', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 2000));
     await route.continue();
   });
   await submitApiKey(page, 'globex-admin-key-01');
   await expect(page.getByText('Org Globex')).toBeVisible();
-  // Do not use retrying locators here: the leaked Acme rows disappear once Globex's
-  // delayed GET /api/scans returns, which would hide the bug.
+  // Check once. A retrying assertion can pass after Globex's delayed list replaces the leaked rows.
   expect(await page.locator(`[data-scan-id="${acmeScanId}"]`).count()).toBe(0);
 });

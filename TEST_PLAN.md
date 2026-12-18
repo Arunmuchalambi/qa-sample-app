@@ -1,6 +1,6 @@
 # Mini Gauntlet test plan
 
-SUT: `qa-sample-app` rc-2.4.0, FastAPI + SQLite API and React dashboard. I treated the assignment spec as the oracle and left `backend/`, `frontend/`, and `data/` unchanged.
+SUT: `qa-sample-app` rc-2.4.0, FastAPI + SQLite API and React dashboard. Expected results come from the assignment spec. `backend/`, `frontend/`, and `data/` were left unchanged.
 
 ## Pages covering risk
 
@@ -21,7 +21,7 @@ SUT: `qa-sample-app` rc-2.4.0, FastAPI + SQLite API and React dashboard. I treat
 - Fewer Playwright journeys for sign-in, scan, filter, export, delete, tenant switch.
 - Direct SQLite reads for counts and delete integrity.
 
-I did not try to automate every visual pixel. I did automate every spec rule that can silently ship a wrong score or leak another tenant’s findings.
+Visual layout is not automated. Spec rules that can ship a wrong score or leak another tenant’s findings are.
 
 ## Data and isolation
 
@@ -63,4 +63,4 @@ A PR can merge with known xfails listed in `BUG_REPORTS.md`. A production releas
 
 ## What I would add with more time
 
-Hypothesis against check functions, a k6 scan-start burst, and OpenAPI contract checks. Those were stretch goals and not required to judge this RC.
+Hypothesis checks, a k6 scan-start burst, and OpenAPI contract tests. Those were optional and not needed to judge this RC.

@@ -1,3 +1,4 @@
+import json
 import os
 import time
 
@@ -74,9 +75,9 @@ def upload_snapshot(client: httpx.Client, snapshot: dict, headers=None) -> str:
     assert presign.status_code == 201, presign.text
     body = presign.json()
     put = client.put(
-        body["upload_url"] if body["upload_url"].startswith("http") else body["upload_url"],
+        body["upload_url"],
         headers=headers,
-        content=__import__("json").dumps(snapshot).encode("utf-8"),
+        content=json.dumps(snapshot).encode("utf-8"),
     )
     assert put.status_code == 200, put.text
     return body["upload_id"]

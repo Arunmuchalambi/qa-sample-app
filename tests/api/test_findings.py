@@ -66,7 +66,6 @@ def test_csv_export_escapes_formula_prefixes(api, prefix):
         f"/api/scans/{scan['id']}/findings.csv", headers=ACME_ADMIN
     ).text
     assert f"'{payload}" in csv_body
-    # Export is the filtered result set, not just the current UI page.
     assert csv_body.splitlines()[0].startswith("id,scan_id,check_id")
 
 
