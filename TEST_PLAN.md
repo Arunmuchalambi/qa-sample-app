@@ -1,66 +1,56 @@
 # Mini Gauntlet test plan
 
-SUT: `qa-sample-app` rc-2.4.0, FastAPI + SQLite API and React dashboard. Expected results come from the assignment spec. `backend/`, `frontend/`, and `data/` were left unchanged.
+SUT: `qa-sample-app` rc-2.4.0. Results are judged against the assignment spec. `backend/`, `frontend/` and `data/` are unchanged.
 
-## Pages covering risk
+## Risk matrix
 
-| Area | Why it matters | Where it is tested |
-| --- | --- | --- |
-| Check catalog and scoring | A wrong PASS/FAIL changes the posture score used for go-live | `tests/scanner/` against spec rules and both shipped inventories |
-| Snapshot resilience | One bad record or AccessDenied must not hide the rest of an account | scanner unit tests + uploaded snapshots in `tests/api/test_findings.py` |
-| Auth, MFA, RBAC, tenancy | Viewer writes and cross-org reads are release blockers | `tests/api/test_auth.py`, `test_rbac.py` |
-| Uploads | Path traversal and missing size limits are security defects | `tests/api/test_uploads.py` |
-| Findings, CSV, SQLite | Filter totals, formula injection, cascade delete | `tests/api/test_findings.py`, `test_sql.py` |
-| Dashboard journeys | Admins and viewers use scans, filters, CSV, dialogs | `tests/e2e/specs/` |
-| Accessibility / XSS | Finding text comes from cloud inventory and must stay text | axe + dialog tests in `tests/e2e/specs/a11y-xss.spec.ts` |
+Score = likelihood × impact (H=3, M=2, L=1). Score 6+ is tested first and blocks a release.
+
+| Area | L | I | Score | Covered by |
+| --- | --- | --- | --- | --- |
+| Check results and scoring | H | H | 9 | scanner tables, both inventories |
+| Tenant isolation, RBAC, XSS | M | H | 6 | API RBAC/uploads, E2E tenant switch and dialogs |
+| Auth, MFA, rate limit | M | H | 6 | `test_auth.py`, sign-in E2E |
+| Bad records / AccessDenied | H | M | 6 | scanner, moto, uploaded snapshots |
+| Uploads, SQLite, filters, CSV | H/M | M | 4–6 | API, SQL, E2E filters/CSV |
+| UI states and accessibility | M | M/L | 2–4 | `ui-states.spec.ts`, axe |
 
 ## Pyramid
 
-- Many scanner unit tests: cheap, import `app.checks` / `app.aws_collector` only, including moto.
-- API tests over HTTP with `X-API-Key` and Bearer tokens. No backend imports.
-- Fewer Playwright journeys for sign-in, scan, filter, export, delete, tenant switch.
-- Direct SQLite reads for counts and delete integrity.
+| Layer | Tests | Owns |
+| --- | --- | --- |
+| Scanner unit + moto | 212 | Check logic, boundaries, collector |
+| API + SQL | 117 | Contracts, auth, tenancy, data integrity |
+| Playwright + axe | 37 | Journeys, dialogs, cache, a11y, UI vs API |
 
-Visual layout is not automated. Spec rules that can ship a wrong score or leak another tenant’s findings are.
+A rule that can be checked without a browser is not left to the browser. The UI suite asserts what a user sees and cross-checks numbers with the API.
 
 ## Data and isolation
 
-Shipped snapshots stay read-only. Extra cases (malformed bucket, CSV `=CMD()`, empty collections) go through signed uploads so the SUT data files are not edited. moto builds a throwaway AWS account; no real cloud credentials.
+Shipped inventories stay read-only. Extra cases go through signed uploads. moto uses no real credentials. Each test starts its own scan and asserts by id, so suites can rerun on a long-lived database. Playwright uses one worker because tenants share one SQLite file.
 
-Accounts used: Acme admin/viewer and Globex admin/viewer from the assignment sheet.
+## Flake and quarantine policy
 
-## Flake policy
+No `waitForTimeout`. Scans are polled. Loading states are held with a route gate and released by the test. Playwright retries once in CI; a pass on retry counts as flaky. pytest does not retry.
 
-Scans are asynchronous. Tests poll `GET /api/scans/{id}` until status leaves `RUNNING` (20s budget). Acme’s `simulated_latency_ms` is why a blind sleep is not used. Playwright retries once on CI. Confirmed product defects are marked `xfail(strict=True)` or `test.fail()` so a later silent fix is visible, and assertions stay on the spec.
+A test that flakes twice in 14 days is quarantined the same day: pytest marker `quarantine`, or Playwright tag `@quarantine`. CI leaves those out of the blocking steps (`-m "not quarantine"`, `--grep-invert @quarantine`) and lists them. Nothing is quarantined in this submission. Each quarantined test needs an owner and a ticket, and is fixed or deleted within 14 days. A P0 journey in quarantine needs a manual check before release. Do not hide flake with sleeps, weaker asserts, or extra retries. A confirmed product bug is not flake: it stays in the blocking job as `xfail(strict=True)` or `test.fail()` and is listed in `BUG_REPORTS.md`.
 
-## Critical journeys
+## Quality metrics
 
-1. Admin signs in, starts a full org scan, waits for COMPLETED, reads score and FAIL rows.
-2. Viewer can read scans and cannot start one.
-3. Filter FAIL + CRITICAL, export CSV, open finding details, Escape closes the dialog.
-4. Globex must not read Acme scan JSON, findings, or CSV.
-5. Sign out without reloading, sign in as the other org, previous tenant’s cached scan list must be gone.
-6. List loading, empty, error/retry, and unknown-scan states via `page.route`.
+| Metric | Definition | Target | This cycle |
+| --- | --- | --- | --- |
+| Escaped defects | Defects found after release ÷ all defects for that release | 0 P0/P1 | 15 found before release, 0 known escapes |
+| Flaky-test rate | Tests that retried or were quarantined ÷ executions, 14 days | under 1% | 0 retries on the final local E2E run |
+| Critical-journey coverage | Journeys with an automated test ÷ listed journeys | 100% | 8 of 8 |
 
-## PR vs release gates
+Journeys: API-key sign-in and scan to COMPLETED; password + MFA; viewer cannot start or delete; filter, page and CSV; delete confirm/Cancel/Escape; other org cannot read; tenant switch after sign-out; signed upload then scan.
 
-PR (must stay green except documented xfails):
+## PR gate and release gate
 
-- ruff, eslint, `tsc --noEmit`
-- scanner + API + SQL pytest
-- Playwright smoke: sign-in, viewer New scan disabled, one completed scan detail
+PR gate, blocking: ruff, eslint, `tsc --noEmit`, scanner, API/SQL, full Playwright. Green except documented strict xfails. An unexpected pass of an xfail also fails the PR.
 
-Release (full nightly / pre-tag):
+Release gate: PR gate green on the release commit; no P0/P1 open; no P0 journey in quarantine; rerun on the Docker build; review escaped defects and flaky rate; manual layout check and a keyboard pass of sign-in, viewer limits and delete.
 
-- moto collector
-- upload negative cases
-- MFA 429
-- axe on sign-in
-- XSS dialog and tenant-cache journeys
-- cascade delete SQL check
+rc-2.4.0 fails the release gate (BUG-01, 04, 05, 11, 12, 13). See `RELEASE_RECOMMENDATION.md`.
 
-A PR can merge with known xfails listed in `BUG_REPORTS.md`. A production release cannot: BUG-04 (CSV tenant leak), BUG-05 (viewer delete), BUG-11 (XSS), and BUG-01 (missed public SSH on IPv6) are no-go until fixed.
-
-## What I would add with more time
-
-Hypothesis checks, a k6 scan-start burst, and OpenAPI contract tests. Those were optional and not needed to judge this RC.
+Not automated: visual regression, load, live cloud collectors.

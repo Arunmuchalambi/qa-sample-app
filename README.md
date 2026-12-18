@@ -11,12 +11,14 @@ I tested this build against the assignment spec. I did not change the applicatio
 1. Forked the sample app and read the spec, API, dashboard, and both inventory files.
 2. Started the app and walked through sign-in, scans, findings, CSV export, and delete.
 3. Compared each check result with the spec. Where the app disagreed with the spec, I recorded a bug.
-4. Wrote scanner tests for PASS, FAIL, and CANNOT_SCAN, including the 90-day key boundary and mocked AWS collection with moto.
+4. Wrote table-driven scanner tests for all seven checks (PASS, FAIL, CANNOT_SCAN, port ranges, Deny/Egress/disabled rules, the 90-day key boundary, malformed records) and mocked AWS collection with moto.
 5. Wrote API tests for login, MFA, roles, tenant isolation, uploads, findings, CSV, and SQLite.
-6. Wrote Playwright tests for the dashboard, including sign-in, scans, filters, CSV, delete, tenant switch, loading and error states, and axe checks.
+6. Wrote Playwright tests with Page Objects for the dashboard: sign-in and MFA, live scan polling, filters, paging, CSV, delete dialogs, viewer limits, tenant switch, session handling, loading/empty/error/401 states, and axe on every page and dialog.
 7. Left confirmed bugs asserted to the spec. Those tests are marked `xfail` or `test.fail`, so CI can stay green without hiding the defect.
 8. Wrote the test plan, bug reports, and a No-Go release note.
 9. Added GitHub Actions so lint, typecheck, and the full suite run on push.
+
+After the first pass I re-read the brief line by line and filled the gaps I found (table-driven scanner tests, Page Objects, upload/CSV/paging/SQL cases, metrics and quarantine policy in the test plan). That pass found one more bug, BUG-15.
 
 Release decision: **No-Go**. Details are in `BUG_REPORTS.md` and `RELEASE_RECOMMENDATION.md`.
 
@@ -76,6 +78,10 @@ npm run typecheck --prefix frontend
 npx --prefix tests/e2e tsc --noEmit -p tests/e2e/tsconfig.json
 npm run lint --prefix tests/e2e
 ```
+
+Layout: `tests/scanner` (unit + moto), `tests/api` (HTTP + SQLite), `tests/e2e/specs` (Playwright specs), `tests/e2e/pages` (Page Objects), `tests/e2e/support` (API cross-check, route gate, TOTP).
+
+Known flaky tests are tagged `quarantine` (pytest) or `@quarantine` (Playwright) and left out of the blocking CI steps. Nothing is quarantined today.
 
 A known bug stays marked until it is fixed. If a marked test starts passing, remove the `xfail` or `test.fail` marker.
 
@@ -143,7 +149,7 @@ All accounts, keys, and TOTP secrets below are local staging test values only.
 
 ## Time spent
 
-About 7 hours: 1.5h reading the spec and running the RC, 2.5h on scanner/API/SQL tests, 2h on Playwright, 1h on bug reports, the release note, and CI.
+About 10 hours: 1.5h reading the spec and running the RC, 3.5h on scanner/API/SQL tests, 3h on Playwright, 1h on bug reports, the release note, CI, and a second pass against the brief.
 
 ## AI usage
 

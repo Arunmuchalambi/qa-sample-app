@@ -47,18 +47,18 @@ jobs:
       - name: Scanner unit tests
         run: |
           mkdir -p reports
-          pytest tests/scanner -q --junitxml=reports/scanner.xml
+          pytest tests/scanner -q -m "not quarantine" --junitxml=reports/scanner.xml
 
       - name: API and SQL tests
         env:
           API_BASE_URL: http://127.0.0.1:8000
           DB_PATH: .qa-data/scans.db
-        run: pytest tests/api -q --junitxml=reports/api.xml
+        run: pytest tests/api -q -m "not quarantine" --junitxml=reports/api.xml
 
       - name: E2E and axe
         env:
           WEB_BASE_URL: http://127.0.0.1:3000
-        run: npm test --prefix tests/e2e
+        run: npm test --prefix tests/e2e -- --grep-invert @quarantine
 
       - name: Upload reports
         if: always()

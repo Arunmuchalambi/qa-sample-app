@@ -81,3 +81,46 @@ def upload_snapshot(client: httpx.Client, snapshot: dict, headers=None) -> str:
     )
     assert put.status_code == 200, put.text
     return body["upload_id"]
+
+
+def all_findings(client: httpx.Client, headers: dict, scan_id: str, query: str = "") -> list[dict]:
+    """Walk every page of /findings and return the items in API order."""
+    items: list[dict] = []
+    page = 1
+    while True:
+        response = client.get(
+            f"/api/scans/{scan_id}/findings?page={page}&page_size=100{query}", headers=headers
+        )
+        assert response.status_code == 200, response.text
+        batch = response.json()["items"]
+        items.extend(batch)
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def gcp_snapshot(account_id: str, rules: list[dict]) -> dict:
+    return {
+        "snapshot_taken_at": "2026-11-01T00:00:00Z",
+        "accounts": [
+            {
+                "provider": "gcp",
+                "account_id": account_id,
+                "name": account_id,
+                "resources": {"gcs_buckets": [], "firewall_rules": rules},
+            }
+        ],
+    }
+
+
+def firewall_rule(name: str, ports: list[str], description: str | None = None) -> dict:
+    rule = {
+        "name": name,
+        "direction": "INGRESS",
+        "disabled": False,
+        "source_ranges": ["0.0.0.0/0"],
+        "allowed": [{"IPProtocol": "tcp", "ports": ports}],
+    }
+    if description is not None:
+        rule["description"] = description
+    return rule

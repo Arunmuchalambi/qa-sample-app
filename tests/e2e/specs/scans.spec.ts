@@ -1,115 +1,166 @@
 import { expect, test } from '@playwright/test';
-import { ensureCompletedScan, signInWithApiKey, signOut, submitApiKey } from '../helpers';
+import { SignInPage } from '../pages/SignInPage';
+import { fetchScan } from '../support/api';
+import { KEYS } from '../support/data';
+import { holdResponses } from '../support/network';
 
-test('admin can start a scan and open findings', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await page.getByRole('button', { name: 'New scan' }).click();
-  await expect(page.getByRole('heading', { name: 'New scan' })).toBeVisible();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByTestId('scan-row').first()).toBeVisible();
-  await expect(page.locator('.badge-running, .badge-completed').first()).toBeVisible();
-  await expect(page.locator('.badge-completed').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('scan-row').first().getByRole('link').click();
-  await expect(page.getByRole('heading', { name: /Scan started/ })).toBeVisible();
-  await expect(page.getByTestId('scan-score')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('table', { name: 'Findings' })).toBeVisible();
-});
-
-test('viewer cannot start a scan', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-viewer-key-01');
-  await expect(page.getByRole('button', { name: 'New scan' })).toBeDisabled();
-});
-
-test.fail('viewer cannot delete a scan from the dashboard', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await ensureCompletedScan(page);
-  await signOut(page);
-  await signInWithApiKey(page, 'acme-viewer-key-01');
-  const completed = page.getByTestId('scan-row').filter({ has: page.locator('.badge-completed') });
-  await expect(completed.first()).toBeVisible();
-  await expect(completed.first().getByRole('button', { name: /Delete scan started/ })).toBeDisabled();
-});
-
-test('filters persist in the query string and findings paginate', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await page.getByRole('button', { name: 'New scan' }).click();
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.locator('.badge-completed').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('scan-row').first().getByRole('link').click();
-  await expect(page.getByTestId('scan-score')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('filter-status').selectOption('FAIL');
-  await expect(page).toHaveURL(/status=FAIL/);
-  await page.getByTestId('filter-severity').selectOption('CRITICAL');
-  await expect(page).toHaveURL(/severity=CRITICAL/);
-  await page.getByTestId('filter-status').selectOption('');
-  await page.getByTestId('filter-severity').selectOption('');
-  await expect(page.getByTestId('finding-row').first()).toBeVisible();
-  const next = page.getByRole('button', { name: 'Next' });
-  if (await next.isEnabled()) {
-    await next.click();
-    await expect(page).toHaveURL(/page=2/);
-    await expect(page.getByTestId('finding-row').first()).toBeVisible();
+function scanIdFromUrl(url: string): string {
+  const match = /\/scans\/([^/?#]+)/.exec(url);
+  if (!match) {
+    throw new Error(`not a scan detail url: ${url}`);
   }
-});
+  return match[1];
+}
 
-test('CSV export downloads for the current filter', async ({ page }) => {
-  await signInWithApiKey(page, 'globex-admin-key-01');
-  await ensureCompletedScan(page);
-  await page.getByTestId('scan-row').first().getByRole('link').click();
-  await expect(page.getByTestId('scan-score')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('filter-status').selectOption('FAIL');
-  await expect(page).toHaveURL(/status=FAIL/);
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/findings\.csv$/);
-});
-
-test.fail('delete dialog Cancel does not delete the scan', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await ensureCompletedScan(page);
-  const completed = page.getByTestId('scan-row').filter({ has: page.locator('.badge-completed') });
-  const scanId = await completed.first().getAttribute('data-scan-id');
-  expect(scanId).toBeTruthy();
-  await completed.first().getByRole('button', { name: /Delete scan started/ }).click();
-  await expect(page.getByRole('heading', { name: 'Delete scan?' })).toBeVisible();
-  const listReload = page.waitForResponse(
-    (response) => response.url().includes('/api/scans?') && response.request().method() === 'GET',
-  );
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('heading', { name: 'Delete scan?' })).toHaveCount(0);
-  await listReload;
-  await expect(page.locator(`[data-scan-id="${scanId}"]`)).toHaveCount(1);
-});
-
-test('delete dialog Escape does not delete the scan', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await ensureCompletedScan(page);
-  const completed = page.getByTestId('scan-row').filter({ has: page.locator('.badge-completed') });
-  const scanId = await completed.first().getAttribute('data-scan-id');
-  expect(scanId).toBeTruthy();
-  await completed.first().getByRole('button', { name: /Delete scan started/ }).click();
-  await expect(page.getByRole('heading', { name: 'Delete scan?' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Delete scan?' })).toHaveCount(0);
-  await expect(page.locator(`[data-scan-id="${scanId}"]`)).toHaveCount(1);
-});
-
-test.fail('signing out clears tenant cache before another org signs in', async ({ page }) => {
-  await signInWithApiKey(page, 'acme-admin-key-01');
-  await ensureCompletedScan(page);
-  const completed = page.getByTestId('scan-row').filter({ has: page.locator('.badge-completed') });
-  const acmeScanId = await completed.first().getAttribute('data-scan-id');
-  expect(acmeScanId).toBeTruthy();
-  await signOut(page);
-
-  // No page.goto after sign-out: a reload clears the in-memory scan cache.
-  await page.route('**/api/scans?**', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    await route.continue();
+test.describe('scan list', () => {
+  test('a started scan goes from RUNNING to COMPLETED without a page reload', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    await page.evaluate(() => {
+      (window as unknown as { __noReload: boolean }).__noReload = true;
+    });
+    await scans.startScan();
+    await expect(scans.rows.first().locator('.badge-running')).toBeVisible();
+    await expect(scans.rows.first().locator('.badge-completed')).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
   });
-  await submitApiKey(page, 'globex-admin-key-01');
-  await expect(page.getByText('Org Globex')).toBeVisible();
-  // Check once. A retrying assertion can pass after Globex's delayed list replaces the leaked rows.
-  expect(await page.locator(`[data-scan-id="${acmeScanId}"]`).count()).toBe(0);
+
+  test('viewer cannot start a scan', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeViewer);
+    await expect(scans.newScanButton).toBeDisabled();
+  });
+
+  test.fail('BUG-05: viewer cannot delete a scan from the dashboard', async ({ page }) => {
+    const signIn = new SignInPage(page);
+    const adminScans = await signIn.signInWithApiKey(KEYS.acmeAdmin);
+    await adminScans.ensureCompletedScan();
+    await adminScans.signOut();
+    const scans = await signIn.signInWithApiKey(KEYS.acmeViewer);
+    await expect(scans.completedRows.first()).toBeVisible();
+    await expect(scans.deleteButton(scans.completedRows.first())).toBeDisabled();
+  });
+
+  test('confirming Delete removes the scan from the list', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    await scans.startScan();
+    await expect(scans.completedRows.first()).toBeVisible({ timeout: 20_000 });
+    const scanId = await scans.firstCompletedScanId();
+    await scans.openDeleteDialog(scans.rowById(scanId));
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(scans.deleteDialogHeading).toHaveCount(0);
+    await expect(scans.rowById(scanId)).toHaveCount(0);
+  });
+
+  test.fail('BUG-12: Cancel in the delete dialog does not delete the scan', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const scanId = await scans.firstCompletedScanId();
+    await scans.openDeleteDialog(scans.rowById(scanId));
+    const listReload = page.waitForResponse(
+      (response) => response.url().includes('/api/scans?') && response.request().method() === 'GET',
+    );
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(scans.deleteDialogHeading).toHaveCount(0);
+    await listReload;
+    await expect(scans.rowById(scanId)).toHaveCount(1);
+  });
+
+  test('Escape in the delete dialog does not delete the scan', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const scanId = await scans.firstCompletedScanId();
+    await scans.openDeleteDialog(scans.rowById(scanId));
+    await page.keyboard.press('Escape');
+    await expect(scans.deleteDialogHeading).toHaveCount(0);
+    await expect(scans.rowById(scanId)).toHaveCount(1);
+  });
+
+  test.fail('BUG-13: signing out clears the previous tenant scans before another org signs in', async ({ page }) => {
+    const signIn = new SignInPage(page);
+    const acmeScans = await signIn.signInWithApiKey(KEYS.acmeAdmin);
+    const acmeScanId = await acmeScans.firstCompletedScanId();
+    await acmeScans.signOut();
+
+    // Stay in the SPA (a reload would clear the in-memory cache) and keep Globex's list in flight.
+    const gate = await holdResponses(page, '**/api/scans?**');
+    await signIn.submitApiKey(KEYS.globexAdmin);
+    await expect(page.getByText('Org Globex')).toBeVisible();
+    // One non-retrying read: a retrying assertion would pass once Globex's own list replaces the leak.
+    const leaked = await page.locator(`[data-scan-id="${acmeScanId}"]`).count();
+    gate.release();
+    expect(leaked).toBe(0);
+  });
+});
+
+test.describe('scan detail', () => {
+  test('summary cards and per-account scores match the API', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const detail = await scans.openCompletedScan();
+    const scan = await fetchScan(page, KEYS.acmeAdmin, scanIdFromUrl(page.url()));
+    await expect(detail.score).toHaveText(scan.score === null ? 'N/A' : scan.score.toFixed(1));
+    await expect(detail.count('PASS')).toHaveText(String(scan.counts.PASS));
+    await expect(detail.count('FAIL')).toHaveText(String(scan.counts.FAIL));
+    await expect(detail.count('CANNOT_SCAN')).toHaveText(String(scan.counts.CANNOT_SCAN));
+    for (const [accountId, score] of Object.entries(scan.account_scores)) {
+      const row = page.locator(`[data-account-id="${accountId}"]`);
+      await expect(row.getByTestId('account-score')).toHaveText(score === null ? 'N/A' : score.toFixed(1));
+    }
+  });
+
+  test('status and severity filters narrow the table and are kept in the URL', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const detail = await scans.openCompletedScan();
+
+    await detail.filterByStatus('FAIL');
+    await expect(page).toHaveURL(/status=FAIL/);
+    await expect(detail.findingRows.first()).toBeVisible();
+    await expect(detail.findingRows.locator('.badge-pass')).toHaveCount(0);
+    await expect(detail.findingRows.locator('.badge-cannot_scan')).toHaveCount(0);
+
+    await detail.filterBySeverity('CRITICAL');
+    await expect(page).toHaveURL(/severity=CRITICAL/);
+    await expect(detail.findingRows.filter({ hasNotText: 'CRITICAL' })).toHaveCount(0);
+
+    await detail.filterByStatus('');
+    await detail.filterBySeverity('');
+    await expect(page).not.toHaveURL(/status=|severity=/);
+  });
+
+  test.fail('BUG-06: range text shows the filtered total, not the unfiltered one', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const detail = await scans.openCompletedScan();
+    const scan = await fetchScan(page, KEYS.acmeAdmin, scanIdFromUrl(page.url()));
+    await detail.filterByStatus('FAIL');
+    await expect(page).toHaveURL(/status=FAIL/);
+    await expect(detail.range).toContainText(`of ${scan.counts.FAIL}`);
+  });
+
+  test('findings paginate forward and back', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.acmeAdmin);
+    const detail = await scans.openCompletedScan();
+    const scan = await fetchScan(page, KEYS.acmeAdmin, scanIdFromUrl(page.url()));
+    const total = scan.counts.PASS + scan.counts.FAIL + scan.counts.CANNOT_SCAN;
+    test.skip(total <= 25, 'needs more findings than one page');
+
+    const firstOnPage1 = await detail.findingRows.first().getAttribute('data-finding-id');
+    await detail.nextButton.click();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(detail.findingRows.first()).not.toHaveAttribute('data-finding-id', firstOnPage1 ?? '');
+    await detail.previousButton.click();
+    await expect(page).not.toHaveURL(/page=2/);
+    await expect(detail.findingRows.first()).toHaveAttribute('data-finding-id', firstOnPage1 ?? '');
+  });
+
+  test('CSV export downloads every finding that matches the filter, not just one page', async ({ page }) => {
+    const scans = await new SignInPage(page).signInWithApiKey(KEYS.globexAdmin);
+    const detail = await scans.openCompletedScan();
+    const scan = await fetchScan(page, KEYS.globexAdmin, scanIdFromUrl(page.url()));
+    await detail.filterByStatus('FAIL');
+    await expect(page).toHaveURL(/status=FAIL/);
+    const downloadPromise = page.waitForEvent('download');
+    await detail.exportButton.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/findings\.csv$/);
+    const { readFile } = await import('node:fs/promises');
+    const body = await readFile(await download.path(), 'utf-8');
+    const lines = body.trim().split(/\r?\n/);
+    expect(lines.length - 1).toBe(scan.counts.FAIL);
+  });
 });
