@@ -153,4 +153,4 @@ Cursor was used for repo search and first drafts of tests and markdown. Assertio
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. Green run:
 
-https://github.com/Arunmuchalambi/qa-sample-app/actions/runs/50389477024
+https://github.com/Arunmuchalambi/qa-sample-app/actions/runs/50390012276
